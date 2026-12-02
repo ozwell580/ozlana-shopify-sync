@@ -30,8 +30,9 @@
   - 간편 입력 옵션 상품(옵션형태 공란)은 엑셀 수정이 안 돼서 업로드 파일에서 제외
   - 판매자 상품코드가 빈 상품은 상품명 속 코드로 채움
   - 같은 상품번호가 여러 파일에 있으면 한 번만 처리
-  - 유료배송(1개마다 부과): 판매가에서 배송비 몫을 빼고 배송비로 받음 (롱부츠·가방·아우터 17,000 / 미니·숏·앵클부츠·플랫폼·스니커즈 14,000 / 키링·참·펜던트 9,900 / 그 외 11,000원)
+  - 유료배송(1개마다 부과): 판매가에서 배송비 몫을 빼고 배송비로 받음 (롱부츠·아우터 17,000 / 미니·숏·앵클부츠·플랫폼·스니커즈 14,000 / 키링·참·펜던트 9,900 / 그 외 11,000원)
     이미 바뀐 상품은 다시 빼지 않음. 끄려면 PAID_SHIPPING=0
+  - 가방(2026-12~): 재고 있는 가방만 배송비 11,000원. 17,000원이던 가방은 판매가 그대로 두고 배송비만 내림 (BAG_FEE_DOWN)
   - 할인 유지 (블프 특가 등):
     forms 안의 옛 수정양식에는 할인 칸이 비어 있어서, 그대로 올리면 스마트스토어에 걸어둔 할인이 지워짐.
     -> 할인을 건 뒤 그 상품들만 '수정양식 다운로드'해서 forms_discount/ 폴더에 넣어두면
@@ -270,13 +271,42 @@ def ship_fee_for(name):
     return SHIP_FEE_LOW
 
 
+# ================================================================ 가방 배송비 인하 (2026-12)
+# 가방은 무게 1kg / 실제 배송비 A$10 기준 -> 배송비 11,000원 (1개마다 부과)
+#   - 재고가 있는 가방만 바꿈. 품절 가방은 기존 17,000원 그대로 두고, 재고가 들어오면 그때 바뀜
+#   - 한 번 11,000원으로 바뀐 가방은 품절이 돼도 다시 17,000원으로 돌리지 않음
+#   - 17,000원 -> 11,000원으로 바꿀 때는 판매가를 그대로 둠 (고객 총액 6,000원 인하)
+#   - 무료배송이던 가방은 다른 상품과 같이 판매가에서 11,000원을 빼서 배송비로 받음 (고객 총액 그대로)
+#   - 끄려면 BAG_FEE_DOWN=0
+BAG_FEE_DOWN = os.environ.get("BAG_FEE_DOWN", "1") == "1"
+SHIP_FEE_BAG = 11000
+
+
+def is_bag(name):
+    """배송비 기준상 '가방'으로 분류되는 상품 (부츠·아우터·키링·파우치 등 제외)"""
+    n = str(name or "")
+    return (ship_fee_for(n) == SHIP_FEE_BIG and SHIP_BAG.search(n)
+            and not SHIP_BOOT.search(n) and not SHIP_OUTER.search(n))
+
+
 def apply_paid_shipping(r, col, R):
     """무료/유료 배송 상품을 '수량별(1개마다)' 유료배송으로 바꾸고 판매가에서 배송비만큼 뺌.
     기존 배송비는 판매가에 다시 더한 뒤 새 배송비를 빼므로 고객 총액은 그대로.
-    이미 기준 금액으로 바뀐 상품은 그대로 둠."""
+    이미 기준 금액으로 바뀐 상품은 그대로 둠.
+    가방은 위 '가방 배송비 인하' 규칙을 따름."""
     typ = str(r[col["배송비유형"]] or "").strip()
     old_fee = to_int(r[col["기본배송비"]])
-    fee = ship_fee_for(r[col["상품명"]])
+    name = r[col["상품명"]]
+    fee = ship_fee_for(name)
+    keep_price = False
+    if BAG_FEE_DOWN and is_bag(name):
+        in_stock = to_int(r[col["재고수량"]]) > 0
+        if typ == "수량별" and old_fee == SHIP_FEE_BAG:
+            fee = SHIP_FEE_BAG            # 이미 11,000원으로 바뀐 가방은 그대로 유지
+        elif in_stock:
+            fee = SHIP_FEE_BAG
+            if typ == "수량별" and old_fee == SHIP_FEE_BIG:
+                keep_price = True         # 17,000 -> 11,000 : 판매가 그대로, 고객 총액 인하
     if typ == "수량별" and old_fee == fee and str(r[col["수량별부과-수량"]] or "").strip() in ("1", "1.0"):
         return
     if typ not in ("무료", "유료", "수량별"):
@@ -285,6 +315,12 @@ def apply_paid_shipping(r, col, R):
     if typ == "무료":
         old_fee = 0
     price = to_int(r[col["판매가"]])
+    if keep_price:
+        r[col["기본배송비"]] = fee
+        r[col["수량별부과-수량"]] = 1
+        R["가방 배송비 인하 (판매가 그대로)"].append(
+            f"{r[col['판매자 상품코드']]}  판매가 {price:,}  배송비 {old_fee:,} -> {fee:,}  {name}")
+        return
     new_price = price + old_fee - fee
     if new_price < 1000:
         R["배송비 유형 확인 필요(변경 안 함)"].append(f"{r[col['상품번호']]}  판매가 {price}원이 너무 낮음  {r[col['상품명']]}")
