@@ -1,0 +1,42 @@
+name: Dedupe Product Images
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'yes = 점검만 (삭제 안 함) / no = 실제 삭제'
+        required: true
+        default: 'yes'
+      vendor:
+        description: '특정 브랜드만 (예: AS UGG) - 비우면 전체 상품'
+        required: false
+        default: ''
+jobs:
+  dedupe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+    - name: 저장소 코드 가져오기
+      uses: actions/checkout@v4
+    - name: 파이썬 환경 설정
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+    - name: 필수 라이브러리 설치
+      run: |
+        python -m pip install --upgrade pip
+        pip install requests
+    - name: 중복 사진 정리 실행
+      env:
+        SHOPIFY_STORE: ${{ secrets.SHOPIFY_STORE }}
+        SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+        SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+        DRY_RUN: ${{ github.event.inputs.dry_run }}
+        VENDOR: ${{ github.event.inputs.vendor }}
+      run: python dedupe_product_images.py
+    - name: 결과 리포트 저장
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: dedupe-report
+        path: dedupe_report.csv
+        if-no-files-found: ignore
