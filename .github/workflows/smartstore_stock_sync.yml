@@ -75,3 +75,10 @@ jobs:
             sydneyseller_stock_report.txt
           retention-days: 14
 
+
+      # ---------------- 재고 연동 점검 에이전트
+      # 위 리포트를 자동 검사해서, 재고가 연동되지 않는 상품(간편 입력 옵션 등)이 있으면
+      # 빨간 X(실패)로 끝내고 GitHub 메일로 알려줌. 결과표는 이 실행의 Summary 화면에 나옴.
+      - name: 재고 연동 점검
+        if: always()
+        run: python check_sync_report.py
