@@ -166,7 +166,7 @@ COLOR_MAP = {
     "나이트셰이드": "Nightshade", "페일모브": "Pale Mauve", "신더": "Cinder", "시걸": "Seagull",
     "클라우드": "Cloud", "펄리버": "Pearl River", "애쉬": "Ash", "메탈릭핑크": "Metallic Pink",
     "메탈릭브론즈": "Metallic Bronze", "초코": "Chocolate",
-    "크리미그레이": "Creamy Grey", "오트밀크": "Oat Milk", "내추럴베이지": "Natural Beige",
+    "크리미그레이": "Creamy Grey", "오트밀크": "Oat Milk", "라떼": "Latte", "다크토프": "Dark Taupe", "내추럴베이지": "Natural Beige",
     "내추럴브라운": "Natural Brown", "페일마브": "Pale Mauve", "페일마우브": "Pale Mauve", "채스트넛": "Chestnut", "캐러멜": "Caramel", "엠버": "Umber",
 }
 
