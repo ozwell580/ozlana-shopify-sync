@@ -1,0 +1,39 @@
+name: Add Dropbox Images (AUSTEPS)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run = 미리보기만 / apply = 실제 사진 추가'
+        required: true
+        default: 'dry-run'
+        type: choice
+        options:
+          - 'dry-run'
+          - 'apply'
+      codes:
+        description: '스타일 코드 (쉼표 구분, 비우면 스크립트 목록 전체)'
+        required: false
+        default: 'OB1061,OB1080,OB1094,OB1095,OB1123,OB939K'
+      per_color:
+        description: '컬러가 여러 개일 때 컬러당 사진 수'
+        required: false
+        default: '4'
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - run: pip install requests pillow
+    - name: 드랍박스 사진 추가
+      env:
+        SHOPIFY_STORE: ${{ secrets.SHOPIFY_STORE }}
+        SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+        SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+        MODE: ${{ github.event.inputs.mode }}
+        CODES: ${{ github.event.inputs.codes }}
+        PER_COLOR: ${{ github.event.inputs.per_color }}
+      run: python add_dropbox_images.py
