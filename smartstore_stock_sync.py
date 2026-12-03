@@ -194,6 +194,17 @@ ONLY_COLORS = {
     "OB007II": ["CHESTNUT", "OLIVE", "BRONZE", "PALE MAUVE"],  # (2026-11)
     "OB022II": ["CHESTNUT", "OLIVE", "PALE MAUVE"],            # (2026-11)
 }
+# 스마트스토어엔 색상 옵션 없이(사이즈만) 등록했지만 실제로는 한 색상만 파는 상품: {상품코드: 공급처 색상}
+# 공급처에 색상이 여러 개 있어도 이 색상 재고만 사용 (지정 안 하면 모든 색상 재고가 합쳐짐)
+PRODUCT_ONE_COLOR = {
+    "OB756P": "TAUPE",  # 마켓오세아니아는 토프만 판매 (2026-12)
+}
+# 남성 사이즈를 스마트스토어엔 EU(EU39~EU44)로만 적은 오즈웨어 상품: 공급처 남성 AU(6M~11M)로 연결
+# EU = 남성 AU + 33  (예: EU39 -> 6M, EU44 -> 11M)
+MEN_EU_CODES = {
+    "OB755M",  # 마켓오세아니아 옵션 EU39~EU44 = 공급처 6M~11M (2026-12)
+}
+MEN_EU_OFFSET = 33
 # 공급처 재고와 상관없이 전체 품절로 둘 상품 (옵션은 그대로, 재고만 0). 재입고되면 여기서 지우기
 SOLDOUT_CODES = {
     "OB114II",  # 공급처 전 컬러·전 사이즈 품절 (2026-11)
@@ -836,6 +847,10 @@ def is_size_label(v):
 
 
 def size_stock(skus, color, label, oz=False, code=None):
+    if str(code or "").upper() in MEN_EU_CODES:
+        m = re.fullmatch(r"EU(\d{2})", str(label or "").strip().upper().replace(" ", ""))
+        if m:
+            label = f"남성AU{int(m.group(1)) - MEN_EU_OFFSET}(EU{m.group(1)})"
     if oz:
         label = oz_store_size(code, label)
     keys = store_size_keys(label, oz)
@@ -1072,6 +1087,9 @@ def main():
             r[col["상품정보제공고시 템플릿코드"]] = KIDS_NOTICE_TEMPLATE
         typ = r[col["옵션형태"]]
         skus = sup[brand].get(OZ_CODE_ALIAS.get(code, code))
+        if skus and code in PRODUCT_ONE_COLOR:
+            one = norm_en(PRODUCT_ONE_COLOR[code])
+            skus = [x for x in skus if norm_en(x["color"]) == one] or skus
         colors_all = ", ".join(sorted({str(s["color"]) for s in skus})) if skus else ""
 
         # 간편 입력 옵션 -> 엑셀로 수정 불가, 업로드에서 제외
