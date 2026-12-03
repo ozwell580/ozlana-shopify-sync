@@ -514,6 +514,57 @@ def sync_dkugg(shopify_variants, location_id, shopify_headers):
     return True
 
 
+
+# ================= 오즈라나 창고별 재고 메타필드 =================
+OZLANA_SYDNEY_WH = "49"
+OZLANA_CHINA_WH = "55"
+
+
+def save_ozlana_warehouse_metafields(rows, shopify_headers):
+    """rows: [(variant_id, 시드니재고, 중국재고)] -> 변형 메타필드
+    custom.stock_sydney / custom.stock_china 에 저장 (사이트 재고표에서 창고별로 나눠 표시)"""
+    store_domain = SHOPIFY_STORE.replace("https://", "").strip("/")
+    url = f"https://{store_domain}/admin/api/{SHOPIFY_GRAPHQL_VERSION}/graphql.json"
+    mutation = """
+    mutation($m: [MetafieldsSetInput!]!) {
+      metafieldsSet(metafields: $m) { userErrors { field message } }
+    }"""
+    items = []
+    for variant_id, syd, cn in rows:
+        gid = f"gid://shopify/ProductVariant/{variant_id}"
+        items.append({"ownerId": gid, "namespace": "custom", "key": "stock_sydney",
+                      "type": "number_integer", "value": str(int(syd))})
+        items.append({"ownerId": gid, "namespace": "custom", "key": "stock_china",
+                      "type": "number_integer", "value": str(int(cn))})
+    ok = fail = 0
+    for i in range(0, len(items), 25):  # metafieldsSet 은 한 번에 최대 25개
+        chunk = items[i:i + 25]
+        for attempt in range(4):
+            try:
+                res = requests.post(url, headers=shopify_headers,
+                                    json={"query": mutation, "variables": {"m": chunk}}, timeout=60)
+                body = res.json()
+            except Exception as e:
+                print(f"창고별 재고 메타필드 저장 예외: {e}")
+                time.sleep(2 * (attempt + 1))
+                continue
+            if body.get("errors"):
+                if "THROTTLED" in str(body["errors"]):
+                    time.sleep(3)
+                    continue
+                print(f"창고별 재고 메타필드 저장 실패: {str(body['errors'])[:200]}")
+                fail += len(chunk)
+                break
+            errs = ((body.get("data") or {}).get("metafieldsSet") or {}).get("userErrors") or []
+            if errs:
+                print(f"창고별 재고 메타필드 오류: {errs[:3]}")
+                fail += len(chunk)
+            else:
+                ok += len(chunk)
+            break
+        time.sleep(0.5)
+    print(f"-> [Ozlana] 창고별(시드니/중국) 재고 메타필드 {ok // 2}개 옵션 저장 (실패 {fail // 2}개)")
+
 # ================= 동기화 시각 저장 =================
 def save_sync_time(shopify_headers, brands_ok):
     """동기화 완료 시각(UTC)을 Shopify 스토어 메타필드 custom.stock_synced_at에 저장.
@@ -587,6 +638,7 @@ def sync_data():
                 updated_count = 0
                 same_count = 0
                 store_domain = SHOPIFY_STORE.replace("https://", "").strip("/")
+                wh_rows = {}  # variant_id -> (시드니, 중국)  창고별 재고표용
 
                 for prod in products:
                     if not isinstance(prod, dict): continue
@@ -623,6 +675,10 @@ def sync_data():
                             variant_id = matched_variant["variant_id"]
                             inv_item_id = matched_variant["inventory_item_id"]
 
+                            wh = s.get("warehouseStocks") or {}
+                            wh_rows[variant_id] = (int(wh.get(OZLANA_SYDNEY_WH, 0) or 0),
+                                                   int(wh.get(OZLANA_CHINA_WH, 0) or 0))
+
                             if not (same_price(matched_variant.get("price"), final_price)
                                     and matched_variant.get("inventory_management") == "shopify"):
                                 update_url = f"https://{store_domain}/admin/api/2024-01/variants/{variant_id}.json"
@@ -639,6 +695,9 @@ def sync_data():
                                 updated_count += 1
 
                 print(f"-> [Ozlana] 총 {updated_count}개 옵션 재고 세팅 완료! (변동 없음 {same_count}개)")
+                if wh_rows:
+                    save_ozlana_warehouse_metafields(
+                        [(vid, syd, cn) for vid, (syd, cn) in wh_rows.items()], shopify_headers)
                 brands_ok.append("Ozlana")
         except Exception as e:
             print(f"Ozlana 동기화 중 에러: {e}")
