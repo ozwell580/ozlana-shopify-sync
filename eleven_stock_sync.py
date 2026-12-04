@@ -154,6 +154,10 @@ def plan_opts(name, opts, sup, R, code=None):
         R["상품명에서 상품코드를 못 찾음 (건너뜀)"].append(tag)
         return brand, code, None
 
+    if code in S.SOLDOUT_CODES:
+        R["전체 품절 고정 (SOLDOUT_CODES)"].append(tag)
+        return brand, code, [0] * len(opts) if opts else [0]
+
     is_oz = brand in S.OZ_BRANDS
     skus = sup[brand].get(S.OZ_CODE_ALIAS.get(code, code))
     if not skus:

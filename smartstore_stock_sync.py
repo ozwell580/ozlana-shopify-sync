@@ -209,6 +209,8 @@ MEN_EU_OFFSET = 33
 # 공급처 재고와 상관없이 전체 품절로 둘 상품 (옵션은 그대로, 재고만 0). 재입고되면 여기서 지우기
 SOLDOUT_CODES = {
     "OB114II",  # 공급처 전 컬러·전 사이즈 품절 (2026-11)
+    "OB1022", "OB756BS", "OB020M",  # 오즈웨어 단종 - 도매 사이트에 없음 (2026-12)
+    "OZ7002",  # 오즈라나 단종 - 공급처에 없음 (2026-12)
 }
 # 스마트스토어 코드 -> 공급처 코드
 # (OB936은 남성 상품이라 공급처 OB936(남성 39(6M)~45(12M))과 그대로 맞춤. 여성은 OB936W)
@@ -1099,6 +1101,16 @@ def main():
             R["간편 입력 옵션(엑셀 수정 불가, 업로드 제외)"].append(f"{code}  {name}")
             continue
 
+        # 전체 품절로 고정한 상품 (공급처에서 못 찾은 오즈 상품도 여기 있으면 품절)
+        if code in SOLDOUT_CODES:
+            if typ == "조합형":
+                r[col["옵션 재고수량"]] = "\n".join(["0"] * len(lines(r, "옵션번호")))
+            r[col["재고수량"]] = 0
+            R["전체 품절 고정(SOLDOUT_CODES)"].append(f"[{brand}] {code}  {name}")
+            out_rows.append(r)
+            out_brands.append(brand)
+            continue
+
         # 오즈: 공급처에서 못 찾은 상품은 재고 그대로 (배송비 전환만)
         if not skus and is_oz:
             digits = re.sub(r"\D", "", code)
@@ -1106,16 +1118,6 @@ def main():
             R["오즈 못 찾은 상품(재고 유지)"].append(f"[{brand}] {code}  {name}"
                                                + (f"  (공급처 비슷한 코드: {', '.join(near)})" if near else
                                                   f"  (공급처 상품 {len(sup[brand])}개 중 없음)"))
-            out_rows.append(r)
-            out_brands.append(brand)
-            continue
-
-        # 전체 품절로 고정한 상품
-        if code in SOLDOUT_CODES:
-            if typ == "조합형":
-                r[col["옵션 재고수량"]] = "\n".join(["0"] * len(lines(r, "옵션번호")))
-            r[col["재고수량"]] = 0
-            R["전체 품절 고정(SOLDOUT_CODES)"].append(f"[{brand}] {code}  {name}")
             out_rows.append(r)
             out_brands.append(brand)
             continue
