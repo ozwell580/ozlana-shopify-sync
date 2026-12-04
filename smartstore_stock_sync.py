@@ -137,6 +137,7 @@ COLOR_MAP = {
     "커피": "Coffee", "컬러블록블루": "Colorblock Blue", "코코아": "Cocoa", "쿠퍼": "Copper",
     "크림": "Cream", "크림그레이": "Cream/Grey", "크림밀크": "Cream/Milk",
     "크림카리부": "Cream/Caribou", "크림체스트넛": "Cream/Chestnut", "크림화이트": "Cream/White",
+    "크림베이지": "Cream Beige", "아이스블루": "Ice Blue",
     "클레이브라운": "Clay Brown", "토프": "Taupe", "페블그레이": "Pebble Grey",
     "포그그레이": "Fog Grey", "프라신그린": "Prasine", "피치": "Peach", "피치핑크": "Peach Pink",
     "피칸": "Pecan", "핑크": "Pink", "헤이즐넛": "Hazelnut", "화이트": "White",
