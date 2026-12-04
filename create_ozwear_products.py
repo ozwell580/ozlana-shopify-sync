@@ -145,6 +145,9 @@ def product_type_of(title):
     t = title.upper()
     if re.search(r"\b(JACKET|COAT|VEST|GILET|HOODIE|CARDIGAN|SWEATER|PONCHO)\b", t):
         return "Apparel"
+    # 장갑: 기존 장갑 상품과 같은 유형 (펜던트·키링은 액세서리)
+    if re.search(r"\b(GLOVES?|MITTENS?)\b", t) and not re.search(r"\b(PENDANT|KEY ?RING)\b", t):
+        return "Gloves & Mittens"
     if re.search(r"\b(BAG|BACKPACK|TOTE|PENDANT|KEY ?RING|SCARF|BEANIE|GLOVE|MITTEN|HAT|CAP|EARMUFF)\b", t):
         return "Accessories"
     return "Footwear"
