@@ -97,3 +97,12 @@ jobs:
           path: naver_stock_report.txt
           if-no-files-found: ignore
           retention-days: 14
+
+      # ---------------- 재고 연동 점검 에이전트
+      # 리포트를 자동 검사해서 재고가 연동되지 않은 상품(모델명)이 있으면 빨간 X(실패)로 끝내고 GitHub 메일로 알려줌.
+      # 결과표는 이 실행의 Summary 화면과 로그에 모델명 목록으로 나옴.
+      - name: 재고 연동 점검
+        if: always() && steps.gate.outputs.run == 'yes'
+        env:
+          REPORTS: "시드니셀러(API)=!naver_stock_report.txt"
+        run: python check_sync_report.py

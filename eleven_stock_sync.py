@@ -16,8 +16,7 @@
   - 재고가 바뀌는 상품만 업로드 파일에 넣음 (가격·옵션값은 기준 파일 그대로)
   - 공급처 조회가 실패한 브랜드는 건너뜀
   - 한 브랜드에서 품절(0)로 바뀌는 옵션이 너무 많으면(기본 50% 초과) 그 브랜드는 건너뜀
-  - 오즈웨어·오즈라나는 공급처에서 상품을 못 찾으면 재고 유지
-  - 에버어그는 재고 API에 없어도 가격표(everugg_models.txt)에 있으면 재고 유지
+  - 공급처에서 상품코드를 못 찾으면 4개 브랜드 모두 품절 (2026-12)
 
 출력
   11st_stock_upload_1.xlsx, _2 ...  : 업로드 파일 (UPLOAD_LIMIT 개씩)
@@ -161,12 +160,6 @@ def plan_opts(name, opts, sup, R, code=None):
     is_oz = brand in S.OZ_BRANDS
     skus = sup[brand].get(S.OZ_CODE_ALIAS.get(code, code))
     if not skus:
-        if is_oz:
-            R["오즈 공급처에 없는 상품 (재고 유지)"].append(tag)
-            return brand, code, None
-        if brand == S.BRAND_EU and code in EVERUGG_MODELS:
-            R["에버어그 재고 API엔 없지만 가격표에 있는 상품 (재고 유지)"].append(tag)
-            return brand, code, None
         R["공급처에 없는 상품 (전체 품절)"].append(tag)
         return brand, code, [0] * len(opts) if opts else [0]
 
