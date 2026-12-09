@@ -19,9 +19,9 @@
 규칙
   - DK: 사이즈 옵션을 DK 사이즈표(EU)로 맞춤. 남는 옛 옵션은 숨김(N), 부족한 옵션은 '추가'
   - 에버어그: 사이즈 표기는 그대로 두고 에버어그 재고로 갱신
-  - 공급처에 없는 색상/사이즈/상품 -> 재고 0 (품절)  [DK·에버어그]
-  - 오즈웨어·오즈라나: 공급처에 없는 색상/사이즈 -> 재고 0 (품절)
-    공급처에서 상품 자체를 못 찾으면(신상 미입고 등) 재고를 그대로 둠 (재고 유지, 보고서에 표시)
+  - 공급처에 없는 색상/사이즈/상품 -> 재고 0 (품절)  [4개 브랜드 모두]
+    (2026-12) 오즈웨어·오즈라나도 공급처에서 상품코드를 못 찾으면 품절. 단, 그 브랜드 공급처 조회가
+    실패해 공급처 목록이 비어 있으면 전부 품절되는 사고를 막기 위해 재고를 그대로 둠
   - 오즈라나 사이즈는 AU 사이즈 -> EU(AU+30, 예: AU5 -> EU35)로 바꿔 맞춤. 바꾸려면 OZ_EU_OFFSET
     (스마트스토어에 EU로 적힌 옵션은 공급처 괄호 안 EU로 맞춤. 예: 9#(40) -> EU40)
   - 오즈라나 OZ8001~OZ8014 의 S/M/L 은 공급처 4#/5#/6# 로 연결 (OZ_SML_CODES)
@@ -1063,6 +1063,8 @@ def main():
     out_rows = []
     out_brands = []
     KEEP = "오즈 못 찾은 색상/사이즈(재고 유지)"
+    RISK = "🚨 업로드 필요: 스토어엔 재고 있는데 본사 품절(상품 전체)"
+    RISK_OPT = "🚨 업로드 필요: 스토어엔 재고 있는데 본사 품절(일부 옵션)"
 
     def g(r, k):
         v = r[col[k]]
@@ -1071,6 +1073,9 @@ def main():
     def lines(r, k):
         v = g(r, k)
         return v.split("\n") if v else []
+
+    # 업로드 전 스토어 재고 (본사 품절인데 스토어엔 재고가 남아 있는 상품을 찾기 위해)
+    store_before = {id(r): (to_int(r[col["재고수량"]]), str(r[col["옵션 재고수량"]] or "")) for r in rows}
 
     for r in rows:
         brand = brand_of(r, col)
@@ -1111,23 +1116,24 @@ def main():
             out_brands.append(brand)
             continue
 
-        # 오즈: 공급처에서 못 찾은 상품은 재고 그대로 (배송비 전환만)
-        if not skus and is_oz:
-            digits = re.sub(r"\D", "", code)
-            near = sorted(k for k in sup[brand] if digits and digits in k)[:8]
-            R["오즈 못 찾은 상품(재고 유지)"].append(f"[{brand}] {code}  {name}"
-                                               + (f"  (공급처 비슷한 코드: {', '.join(near)})" if near else
-                                                  f"  (공급처 상품 {len(sup[brand])}개 중 없음)"))
+        # 공급처 조회 실패(목록이 비어 있음) -> 전부 품절되는 사고를 막기 위해 재고 그대로
+        if not skus and not sup[brand]:
+            R["공급처 조회 실패(재고 유지)"].append(f"[{brand}] {code}  {name}")
             out_rows.append(r)
             out_brands.append(brand)
             continue
 
-        # 공급처에 없는 상품 -> 품절
+        # 공급처에서 상품코드를 못 찾은 상품 -> 품절 (4개 브랜드 모두, 2026-12)
         if not skus:
             if typ == "조합형":
                 r[col["옵션 재고수량"]] = "\n".join(["0"] * len(lines(r, "옵션번호")))
             r[col["재고수량"]] = 0
-            R["공급처에 없는 상품(품절)"].append(f"[{brand}] {code}  {name}")
+            near = ""
+            if is_oz:
+                digits = re.sub(r"\D", "", code)
+                hits = sorted(k for k in sup[brand] if digits and digits in k)[:8]
+                near = f"  (공급처 비슷한 코드: {', '.join(hits)})" if hits else ""
+            R["공급처에 없는 상품(품절)"].append(f"[{brand}] {code or '(상품코드 없음)'}  {name}{near}")
             out_rows.append(r)
             out_brands.append(brand)
             continue
@@ -1354,6 +1360,22 @@ def main():
     # 할인 유지 (블프 특가 등) - 유료배송 계산 뒤에 덮어씀
     apply_discounts(out_rows, col, header, R)
 
+    # 지금 스토어에 재고가 있는데 본사 품절 -> 이 파일을 업로드하기 전까지 주문이 들어올 수 있음
+    for r, brand in zip(out_rows, out_brands):
+        before, before_opts = store_before.get(id(r), (0, ""))
+        after = to_int(r[col["재고수량"]])
+        code = str(r[col["판매자 상품코드"]] or "").upper() or "(상품코드 없음)"
+        name = str(r[col["상품명"]] or "")
+        if before > 0 and after == 0:
+            R[RISK].append(f"[{brand}] {code}  {name}  (스토어 {before} -> 0)")
+        else:
+            olds = [to_int(x) for x in before_opts.split("\n")] if before_opts else []
+            news = [to_int(x) for x in str(r[col["옵션 재고수량"]] or "").split("\n")] if r[col["옵션 재고수량"]] else []
+            if olds and len(olds) == len(news):
+                k = sum(1 for a, b in zip(olds, news) if a > 0 and b == 0)
+                if k:
+                    R[RISK_OPT].append(f"[{brand}] {code}  {name}  (옵션 {k}개가 본사 품절)")
+
     for (brand, code), n in dup_names.items():
         if n > 1:
             R["중복 등록 상품(확인 권장)"].append(f"[{brand}] {code}  {n}개")
@@ -1380,7 +1402,7 @@ def main():
         wb.save(name)
         out_files.append(f"{name} ({len(chunk)}개)")
 
-    order = ["할인 유지", "예약 할인 -> 즉시할인 전환(할인 기간 중)", "끝난 예약 할인 비움", "오즈 못 찾은 상품(재고 유지)", KEEP, "유료배송 전환", "가방 배송비 인하 (판매가 그대로)", "배송비 유형 확인 필요(변경 안 함)", "전체 품절 고정(SOLDOUT_CODES)", "판매 색상 지정(나머지 색상 숨김)", "사이즈 재구성", "공급처에 없는 상품(품절)", "공급처에 없는 색상(품절)", "공급처에 없는 사이즈(품절)",
+    order = [RISK, RISK_OPT, "할인 유지", "예약 할인 -> 즉시할인 전환(할인 기간 중)", "끝난 예약 할인 비움", "공급처 조회 실패(재고 유지)", KEEP, "유료배송 전환", "가방 배송비 인하 (판매가 그대로)", "배송비 유형 확인 필요(변경 안 함)", "전체 품절 고정(SOLDOUT_CODES)", "판매 색상 지정(나머지 색상 숨김)", "사이즈 재구성", "공급처에 없는 상품(품절)", "공급처에 없는 색상(품절)", "공급처에 없는 사이즈(품절)",
              "추정 매칭 색상(확인 권장)", "중복 등록 상품(확인 권장)",
              "간편 입력 옵션(엑셀 수정 불가, 업로드 제외)", "단독형 2단 옵션(상품 재고만 갱신)",
              "단독형 -> 조합형 전환", "판매자 상품코드 채움", "기타 브랜드(업로드 제외)"]

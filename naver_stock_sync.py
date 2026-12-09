@@ -15,7 +15,7 @@
   - 바꾼 뒤 다시 읽어서 재고 말고 다른 값이 달라졌으면 즉시 멈춤
   - 공급처 조회가 실패한 브랜드는 건너뜀 (재고 유지)
   - 한 브랜드에서 품절(0)로 바뀌는 옵션이 너무 많으면(기본 50% 초과) 공급처 이상으로 보고 그 브랜드는 건너뜀
-  - 오즈웨어·오즈라나는 공급처에서 상품을 못 찾으면 재고 유지 (엑셀 방식과 같음)
+  - 공급처에서 상품코드를 못 찾으면 4개 브랜드 모두 품절 (2026-12, 엑셀 방식과 같음)
   - 옵션 없는 상품이 품절 상태면 판매중으로 보내서 재고 반영 (품절 상태값은 네이버가 거부함)
   - 조합형 옵션 상품은 옵션별 재고를 갱신
   - 옵션 없는 상품·간편 입력 옵션 상품은 INCLUDE_SINGLE=on 일 때 '상품 재고'를 갱신
@@ -314,12 +314,6 @@ def plan_product(d, sup, R):
     is_oz = brand in S.OZ_BRANDS
     skus = sup[brand].get(S.OZ_CODE_ALIAS.get(code, code))
     if not skus:
-        if is_oz:
-            R["오즈 공급처에 없는 상품 (재고 유지)"].append(f"[{brand}] {code}  {name}")
-            return brand, code, None
-        if brand == S.BRAND_EU and code in EVERUGG_MODELS:
-            R["에버어그 재고 API엔 없지만 가격표에 있는 상품 (재고 유지)"].append(f"[{brand}] {code}  {name}")
-            return brand, code, None
         R["공급처에 없는 상품 (전체 품절)"].append(f"[{brand}] {code}  {name}")
         return brand, code, {c["id"]: 0 for c in combos}
 
@@ -381,12 +375,6 @@ def plan_single(brand, code, name, kind, sup, R):
     is_oz = brand in S.OZ_BRANDS
     skus = sup[brand].get(S.OZ_CODE_ALIAS.get(code, code))
     if not skus:
-        if is_oz:
-            R["오즈 공급처에 없는 상품 (재고 유지)"].append(f"[{brand}] {code}  {name}")
-            return None
-        if brand == S.BRAND_EU and code in EVERUGG_MODELS:
-            R["에버어그 재고 API엔 없지만 가격표에 있는 상품 (재고 유지)"].append(f"[{brand}] {code}  {name}")
-            return None
         R["공급처에 없는 상품 (전체 품절)"].append(f"[{brand}] {code}  {name}")
         return {SINGLE: 0}
     colors = sorted({str(s["color"]) for s in skus})
