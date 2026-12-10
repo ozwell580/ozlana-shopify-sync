@@ -56,14 +56,18 @@ def brand_of(v, code):
 
 def fetch(path):
     if path.startswith("http"):
-        for _ in range(3):
-            try:
-                r = requests.get(path.replace("http://", "https://"), timeout=60)
-                if r.status_code == 200 and len(r.content) > 1000:
-                    return r.content
-            except requests.RequestException:
-                pass
-            time.sleep(2)
+        m = re.match(r"https?://shop\d*\.phinf\.naver\.net/(.+)", path)
+        urls = ([f"https://shop-phinf.pstatic.net/{m.group(1)}"] if m else []) + [path, path.replace("http://", "https://")]
+        for u in urls:
+            for _ in range(2):
+                try:
+                    r = requests.get(u, timeout=60, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://smartstore.naver.com/"})
+                    if r.status_code == 200 and len(r.content) > 1000:
+                        return r.content
+                    print(f"  이미지 {u} -> HTTP {r.status_code}")
+                except requests.RequestException as e:
+                    print(f"  이미지 {u} -> {e}")
+                time.sleep(1)
         return None
     for base in (RAW, IMG):
         for _ in range(3):
