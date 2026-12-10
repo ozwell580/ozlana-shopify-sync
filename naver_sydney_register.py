@@ -55,6 +55,16 @@ def brand_of(v, code):
 
 
 def fetch(path):
+    if path.startswith("http"):
+        for _ in range(3):
+            try:
+                r = requests.get(path.replace("http://", "https://"), timeout=60)
+                if r.status_code == 200 and len(r.content) > 1000:
+                    return r.content
+            except requests.RequestException:
+                pass
+            time.sleep(2)
+        return None
     for base in (RAW, IMG):
         for _ in range(3):
             try:
@@ -74,8 +84,8 @@ def upload_images(nv, paths):
         b = fetch(p)
         if b is None:
             return None, f"이미지 내려받기 실패 {p}"
-        ext = "png" if p.lower().endswith(".png") else "jpeg"
-        files.append(("imageFiles", (os.path.basename(p), b, f"image/{ext}")))
+        ext = "png" if p.lower().split("?")[0].endswith(".png") else "jpeg"
+        files.append(("imageFiles", (os.path.basename(p.split("?")[0]), b, f"image/{ext}")))
     for attempt in range(4):
         r = requests.post(f"{N.API}/v1/product-images/upload", headers={"Authorization": f"Bearer {nv.token()}"},
                           files=files, proxies=N.PROXIES, timeout=120)
@@ -208,8 +218,14 @@ def main():
         if code in have:
             skipped["시드니셀러에 이미 있음"].append(code)
             continue
-        if not v["detail_images"] or not v["main_images"]:
-            skipped["market-images 에 상세/대표 이미지 없음"].append(code)
+        if not v["detail_images"]:
+            skipped["상세 이미지 없음"].append(code)
+            continue
+        if not v["main_images"]:
+            # 대표이미지가 저장소에 없으면 마켓오세아니아 대표/추가 이미지를 그대로 씀
+            v["main_images"] = [u for u in [v.get("mo_main_url")] + (v.get("mo_extra_urls") or []) if u]
+        if not v["main_images"]:
+            skipped["대표 이미지 없음"].append(code)
             continue
         brand = brand_of(v, code)
         cands = by_ctg.get(v["category"]) or []
