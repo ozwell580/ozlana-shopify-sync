@@ -1,0 +1,57 @@
+name: 시드니셀러 어그 상품 등록 (커머스API)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run = 미리보기만 / test-one = 1개만 등록 / apply = 전부 등록"
+        required: true
+        default: "dry-run"
+        type: choice
+        options:
+          - "dry-run"
+          - "test-one"
+          - "apply"
+      only_codes:
+        description: "특정 상품코드만 (쉼표 구분, 비우면 전체)"
+        required: false
+        default: ""
+      max_count:
+        description: "apply 때 최대 등록 개수 (비우면 전부)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: naver-stock-sync
+  cancel-in-progress: false
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests openpyxl bcrypt
+      - name: Register
+        env:
+          MODE: ${{ github.event.inputs.mode || 'dry-run' }}
+          ONLY_CODES: ${{ github.event.inputs.only_codes }}
+          MAX_COUNT: ${{ github.event.inputs.max_count }}
+          NAVER_PROXY: ${{ secrets.NAVER_PROXY }}
+          SYDNEY_CLIENT_ID: ${{ secrets.SYDNEY_CLIENT_ID }}
+          SYDNEY_CLIENT_SECRET: ${{ secrets.SYDNEY_CLIENT_SECRET }}
+        run: python naver_sydney_register.py
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sydney_register_report
+          path: sydney_register_report.txt
+          if-no-files-found: ignore
+          retention-days: 14
