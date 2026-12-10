@@ -11,7 +11,7 @@
 대표이미지 : 시드니셀러 대표이미지 주소 그대로
 발송   : 발송예정일 템플릿 4327488 (오늘 주문완료 건 4일내 발송처리), 우체국택배
 가격   : 11번가 판매가 = 시드니셀러 판매가(할인가) x 1.13, 100원 단위 올림
-배송비 : 시드니셀러와 같은 금액, 상품 1개당 배송비, 선결제, 반품 25,000 / 교환 50,000
+배송비 : 시드니셀러 배송비 x 1.05 (100원 단위 올림, 11번가 배송비 수수료 감안), 상품 1개당 배송비, 선결제, 반품 25,000 / 교환 50,000
 
 실행 모드 (환경변수 MODE)
   dry-run  : 등록하지 않고 보고서만 만듦 (기본값)
@@ -22,6 +22,8 @@
 """
 import collections
 import datetime
+import json
+import math
 import os
 import re
 import sys
@@ -52,6 +54,23 @@ def rep_image(d):
     return ((imgs.get("representativeImage") or {}).get("url")) or ""
 
 
+SYD_RE = re.compile(r"(sydney[\s_\-]*seller|시드니\s*셀러)", re.I)
+FEE_RATE = 1.05   # 11번가는 배송비에도 수수료(3.3% + 제휴 2%)를 떼서 배송비를 5% 올림 (100원 단위 올림)
+
+
+def fee11(fee):
+    return int(math.ceil(int(fee) * FEE_RATE / 100.0) * 100) if fee else 0
+
+
+def clean_detail(h):
+    """11번가는 마켓오세아니아 계정 -> '시드니셀러' 흔적을 전부 마켓오세아니아로 바꿈"""
+    h = re.sub(r"header_sydney[\s_\-]*seller", "header_marketoceania", h, flags=re.I)
+    h = re.sub(r"footer_sydney[\s_\-]*seller", "footer_marketoceania", h, flags=re.I)
+    h = re.sub(r"\[\s*시드니\s*셀러\s*\]", "[마켓오세아니아]", h)
+    h = re.sub(r"시드니\s*셀러", "마켓오세아니아", h)
+    return h
+
+
 def build_xml(d, code, brand, ctg, p11, fee, stock_total, main_img):
     o = d.get("originProduct") or {}
     name = (o.get("name") or "").strip()[:100]
@@ -69,7 +88,7 @@ def build_xml(d, code, brand, ctg, p11, fee, stock_total, main_img):
          "<forAbrdBuyClf>01</forAbrdBuyClf>", "<importFeeCd>03</importFeeCd>",
          "<prdStatCd>01</prdStatCd>", "<minorSelCnYn>Y</minorSelCnYn>",
          f"<prdImage01>{main_img}</prdImage01>",
-         "<htmlDetail>" + cd(R.detail_html(d, code)) + "</htmlDetail>"]
+         "<htmlDetail>" + cd(clean_detail(R.detail_html(d, code))) + "</htmlDetail>"]
     for g, obj in (("01", "03"), ("02", "03"), ("03", "03"), ("04", "05")):
         x.append(f"<ProductCertGroup><crtfGrpTypCd>{g}</crtfGrpTypCd><crtfGrpObjClfCd>{obj}</crtfGrpObjClfCd></ProductCertGroup>")
     today = datetime.datetime.utcnow() + datetime.timedelta(hours=9)
@@ -157,7 +176,7 @@ def main():
             skipped[f"카테고리 대응 없음"].append(f"{code}(네이버 {ch.get('categoryId')})")
             continue
         sp = int(ch.get("discountedPrice") or ch.get("salePrice") or 0)
-        todo.append((origin_no, code, brand, ctg, R.price11(sp), int(ch.get("deliveryFee") or 0), ch.get("name")))
+        todo.append((origin_no, code, brand, ctg, R.price11(sp), fee11(ch.get("deliveryFee") or 0), ch.get("name")))
 
     out = [f"모드: {MODE}", f"등록 대상 {len(todo)}개 (대상 목록 {len(targets)}개)"]
     bc = collections.Counter(t[2] for t in todo)
@@ -169,6 +188,18 @@ def main():
         out.append("\n등록 예정 목록 (코드 | 브랜드 | 11번가 카테고리 | 11번가 판매가 | 배송비 | 상품명)")
         for origin_no, code, brand, ctg, p11, fee, nm in todo:
             out.append(f"  {code} | {brand} | {ctg} | {p11:,} | {fee:,} | {nm}")
+        out.append("\n'시드니셀러' 문구 점검 (등록 예정 상품 XML 전체)")
+        bad_n = 0
+        for origin_no, code, brand, ctg, p11, fee, nm in todo:
+            d, err = nv.get(origin_no)
+            if not d:
+                continue
+            raw = SYD_RE.findall(json.dumps(d, ensure_ascii=False))
+            left = SYD_RE.findall(build_xml(d, code, brand, ctg, p11, fee, 1, "x"))
+            bad_n += bool(left)
+            out.append(f"  {code}: 원본 {len(raw)}곳 -> 11번가용 남은 곳 {len(left)} {set(left) if left else ''}")
+            time.sleep(0.2)
+        out.append(f"남은 곳 있는 상품: {bad_n}개")
         if todo:
             origin_no, code, brand, ctg, p11, fee, nm = todo[0]
             d, err = nv.get(origin_no)
@@ -202,6 +233,11 @@ def main():
                 continue
             stock_total = sum(int(c.get("stockQuantity") or 0) for c in combos) if combos else int((d.get("originProduct") or {}).get("stockQuantity") or 0)
             xml = build_xml(d, code, brand, ctg, p11, fee, stock_total or 1, main_img)
+            left = SYD_RE.findall(xml)
+            if left:
+                out.append(f"❌ {code} '시드니셀러' 문구가 남아 있어 등록 안 함: {set(left)}")
+                fail += 1
+                continue
             r = api.req("POST", "/prodservices/product", xml)
             try:
                 root = A.parse(r)
