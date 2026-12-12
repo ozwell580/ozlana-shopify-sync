@@ -157,7 +157,7 @@ COLOR_MAP = {
     "다크초콜렛": "Dark Chocolate", "다크초콜릿": "Dark Chocolate", "아이보리블랙": "Ivory/Black",
     "탄": "Tan", "히코리": "Hickory", "머쉬룸": "Mushroom", "머시룸": "Mushroom", "모카": "Mocha",
     "머스타드시드": "Mustard Seed", "아프리콧": "Apricot", "애프리컷": "Apricot", "네이비": "Navy",
-    "코냑": "Cognac", "샌드베이지": "Sand Beige", "에어리블루": "Airy Blue",
+    "코냑": "Cognac", "코냑초콜릿": "Cognac Chocolate", "코냑초콜렛": "Cognac Chocolate", "샌드베이지": "Sand Beige", "에어리블루": "Airy Blue",
     "도브": "Dove", "더스티핑크": "Dusty Pink", "다크체스트넛": "Dark Chestnut", "체리": "Cherry",
     "월넛": "Walnut", "토마토": "Tomato", "차콜": "Charcoal", "블루베이퍼": "Blue Vapor",
     "스틸그레이": "Steel Grey", "세이지": "Sage", "내추럴": "Natural", "시드니그레이": "Sydney Grey",
