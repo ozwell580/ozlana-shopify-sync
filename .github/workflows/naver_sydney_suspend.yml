@@ -1,0 +1,47 @@
+name: 시드니셀러 상품 판매중지 (한도 정리)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run = 목록만 / apply = 실제로 판매중지"
+        required: true
+        default: "dry-run"
+        type: choice
+        options:
+          - "dry-run"
+          - "apply"
+      codes:
+        description: "판매중지할 상품코드 (쉼표 구분). 지금 품절인 상품만 바뀜"
+        required: false
+        default: ""
+
+jobs:
+  suspend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install packages
+        run: pip install requests bcrypt
+
+      - name: Run
+        env:
+          SYDNEY_CLIENT_ID: ${{ secrets.SYDNEY_CLIENT_ID }}
+          SYDNEY_CLIENT_SECRET: ${{ secrets.SYDNEY_CLIENT_SECRET }}
+          NAVER_PROXY: ${{ secrets.NAVER_PROXY }}
+          MODE: ${{ github.event.inputs.mode }}
+          CODES: ${{ github.event.inputs.codes }}
+        run: python naver_sydney_suspend.py
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sydney_suspend_report
+          path: sydney_suspend_report.txt
+          retention-days: 14
