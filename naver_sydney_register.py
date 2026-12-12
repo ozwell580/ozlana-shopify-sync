@@ -81,15 +81,31 @@ def fetch(path):
     return None
 
 
-def upload_images(nv, paths):
-    """market-images 파일들을 네이버에 올리고 네이버 이미지 주소 목록을 돌려줌 (한 번에 최대 10장)"""
-    files = []
-    for p in paths[:10]:
-        b = fetch(p)
-        if b is None:
-            return None, f"이미지 내려받기 실패 {p}"
-        ext = "png" if p.lower().split("?")[0].endswith(".png") else "jpeg"
-        files.append(("imageFiles", (os.path.basename(p.split("?")[0]), b, f"image/{ext}")))
+MAX_BATCH = 9 * 1024 * 1024   # 네이버 이미지 업로드 한 번 요청 한도 10MB -> 9MB씩 나눠 올림
+
+
+def shrink(b, ext):
+    """한 장이 9MB를 넘으면 가로 860px 기준으로 줄이고 JPEG 품질을 낮춤"""
+    if len(b) <= MAX_BATCH:
+        return b, ext
+    try:
+        from io import BytesIO
+        from PIL import Image
+        im = Image.open(BytesIO(b)).convert("RGB")
+        if im.width > 860:
+            im = im.resize((860, round(im.height * 860 / im.width)))
+        for q in (85, 75, 65, 55):
+            out = BytesIO()
+            im.save(out, "JPEG", quality=q, optimize=True)
+            if out.tell() <= MAX_BATCH:
+                return out.getvalue(), "jpeg"
+        return out.getvalue(), "jpeg"
+    except Exception as e:
+        print(f"  이미지 줄이기 실패: {e}")
+        return b, ext
+
+
+def _post_images(nv, files):
     for attempt in range(4):
         r = requests.post(f"{N.API}/v1/product-images/upload", headers={"Authorization": f"Bearer {nv.token()}"},
                           files=files, proxies=N.PROXIES, timeout=120)
@@ -103,6 +119,38 @@ def upload_images(nv, paths):
             continue
         return None, f"이미지 업로드 실패 HTTP {r.status_code} {r.text[:300]}"
     return None, "이미지 업로드 재시도 초과"
+
+
+def upload_images(nv, paths):
+    """market-images 파일들을 네이버에 올리고 네이버 이미지 주소 목록을 돌려줌 (최대 10장, 요청당 9MB 이하로 나눠 올림)"""
+    files = []
+    for p in paths[:10]:
+        b = fetch(p)
+        if b is None:
+            return None, f"이미지 내려받기 실패 {p}"
+        ext = "png" if p.lower().split("?")[0].endswith(".png") else "jpeg"
+        b, ext = shrink(b, ext)
+        name = os.path.basename(p.split("?")[0])
+        if ext == "jpeg" and name.lower().endswith(".png"):
+            name = name[:-4] + ".jpg"
+        files.append(("imageFiles", (name, b, f"image/{ext}")))
+    urls, batch, size = [], [], 0
+    for f in files:
+        n = len(f[1][1])
+        if batch and size + n > MAX_BATCH:
+            got, err = _post_images(nv, batch)
+            if err:
+                return None, err
+            urls += got
+            batch, size = [], 0
+        batch.append(f)
+        size += n
+    if batch:
+        got, err = _post_images(nv, batch)
+        if err:
+            return None, err
+        urls += got
+    return urls, None
 
 
 def detail_html(v, tmpl_html):
