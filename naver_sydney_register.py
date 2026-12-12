@@ -186,6 +186,10 @@ def strip_ids(o):
     return o
 
 
+def is_kids(code, name):
+    return code.endswith("K") or bool(re.search(r"키즈|아동|유아|베이비", name or ""))
+
+
 def build_body(tmpl, v, code, brand, img_urls, tags):
     t = copy.deepcopy(tmpl)
     o = t["originProduct"]
@@ -199,7 +203,7 @@ def build_body(tmpl, v, code, brand, img_urls, tags):
     da = o.setdefault("detailAttribute", {})
     da["sellerCodeInfo"] = {"sellerManagementCode": code}
     da["naverShoppingSearchInfo"] = {"brandName": brand, "manufacturerName": brand}
-    if code.endswith("K"):
+    if is_kids(code, v.get("name")):
         # 키즈(어린이인증 대상 카테고리): 모델명 필수, 구매대행이라 어린이제품 인증 제외로 둠 (기존 키즈 상품과 같은 설정)
         da["naverShoppingSearchInfo"]["modelName"] = code
         ex = da.get("certificationTargetExcludeContent") or {}
@@ -291,7 +295,7 @@ def main():
         if not tm:
             # 같은 카테고리 상품이 없으면 같은 브랜드의 다른 카테고리 상품을 틀로 씀 (카테고리는 마켓오세아니아 것으로 바꿔 넣음)
             allc = [c for cs in by_ctg.values() for c in cs]
-            if code.endswith("K"):
+            if is_kids(code, v.get("name")):
                 # 키즈 상품은 어린이제품 인증 정보가 필요해서 키즈 상품을 틀로 씀
                 kids = [c for c in allc if (c[1].get("sellerManagementCode") or "").upper().endswith("K")]
                 allc = kids or allc
