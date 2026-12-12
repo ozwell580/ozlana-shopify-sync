@@ -199,6 +199,12 @@ def build_body(tmpl, v, code, brand, img_urls, tags):
     da = o.setdefault("detailAttribute", {})
     da["sellerCodeInfo"] = {"sellerManagementCode": code}
     da["naverShoppingSearchInfo"] = {"brandName": brand, "manufacturerName": brand}
+    if code.endswith("K"):
+        # 키즈(어린이인증 대상 카테고리): 모델명 필수, 구매대행이라 어린이제품 인증 제외로 둠 (기존 키즈 상품과 같은 설정)
+        da["naverShoppingSearchInfo"]["modelName"] = code
+        ex = da.get("certificationTargetExcludeContent") or {}
+        ex["childCertifiedProductExclusionYn"] = True
+        da["certificationTargetExcludeContent"] = ex
     da.pop("productAttributes", None)
     da.pop("modelId", None)
     # 인증정보는 다른 상품 것을 복사하지 않음 (틀의 '인증 대상 아님' 설정만 유지)
