@@ -285,6 +285,10 @@ def main():
         if not tm:
             # 같은 카테고리 상품이 없으면 같은 브랜드의 다른 카테고리 상품을 틀로 씀 (카테고리는 마켓오세아니아 것으로 바꿔 넣음)
             allc = [c for cs in by_ctg.values() for c in cs]
+            if code.endswith("K"):
+                # 키즈 상품은 어린이제품 인증 정보가 필요해서 키즈 상품을 틀로 씀
+                kids = [c for c in allc if (c[1].get("sellerManagementCode") or "").upper().endswith("K")]
+                allc = kids or allc
             tm = [c for c in allc if c[2] == brand] or allc
             if tm:
                 fallback_tmpl.append(f"{code}({v['category']}<-{tm[0][1].get('categoryId')})")
@@ -313,6 +317,10 @@ def main():
             code, v, brand, tno = todo[0]
             d, err = nv.get(tno)
             if d:
+                da0 = d["originProduct"].get("detailAttribute") or {}
+                out.append("\n틀 상품 인증/모델 정보: " + json.dumps({k: da0.get(k) for k in (
+                    "productCertificationInfos", "certificationTargetExcludeContent", "naverShoppingSearchInfo",
+                    "productInfoProvidedNotice")}, ensure_ascii=False)[:3000])
                 body = build_body(d, v, code, brand, ["(업로드된 대표이미지)"], ["(태그)"])
                 body["originProduct"]["detailContent"] = body["originProduct"]["detailContent"][:300] + "…"
                 out.append(f"\n예시 ({code}, 틀 상품 {tno}):\n" + json.dumps(body, ensure_ascii=False, indent=1)[:6000])
