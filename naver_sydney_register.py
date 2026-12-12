@@ -260,7 +260,7 @@ def main():
             by_ctg[str(ch.get("categoryId"))].append((it.get("originProductNo"), ch, E.brand_of(ch.get("name"), code)))
     print(f"시드니셀러 상품코드 {len(have)}개 / 자료 {len(data)}개")
 
-    todo, skipped = [], collections.defaultdict(list)
+    todo, skipped, fallback_tmpl = [], collections.defaultdict(list), []
     for code, v in data.items():
         if ONLY and code not in ONLY:
             continue
@@ -283,7 +283,13 @@ def main():
         cands = by_ctg.get(v["category"]) or []
         tm = [c for c in cands if c[2] == brand] or cands
         if not tm:
-            skipped["같은 카테고리의 틀 상품 없음"].append(f"{code}({v['category']})")
+            # 같은 카테고리 상품이 없으면 같은 브랜드의 다른 카테고리 상품을 틀로 씀 (카테고리는 마켓오세아니아 것으로 바꿔 넣음)
+            allc = [c for cs in by_ctg.values() for c in cs]
+            tm = [c for c in allc if c[2] == brand] or allc
+            if tm:
+                fallback_tmpl.append(f"{code}({v['category']}<-{tm[0][1].get('categoryId')})")
+        if not tm:
+            skipped["틀 상품 없음"].append(f"{code}({v['category']})")
             continue
         bad = [x for vals in v["option_values"] for x in vals if BAD_OPT.search(x)]
         if bad:
@@ -295,6 +301,8 @@ def main():
            "브랜드별: " + ", ".join(f"{b} {n}" for b, n in collections.Counter(t[2] for t in todo).items())]
     for k, v in skipped.items():
         out.append(f"건너뜀 - {k}: {len(v)}개  {', '.join(v)}")
+    if fallback_tmpl:
+        out.append(f"다른 카테고리 상품을 틀로 씀: {len(fallback_tmpl)}개  {', '.join(fallback_tmpl)}")
 
     if MODE == "dry-run":
         out.append("\n등록 예정 (코드 | 브랜드 | 카테고리 | 판매가 | 할인 | 배송비 | 옵션수 | 상품명)")
