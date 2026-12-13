@@ -138,6 +138,10 @@ class Cafe24:
 def norm_size(v):
     """카페24 사이즈 표기 'EU35(230mm)' -> 'EU35' (mm 괄호만 떼고 나머지는 그대로)"""
     s = re.sub(r"\s*\(\s*\d{3}\s*mm\s*\)\s*$", "", str(v or "").strip(), flags=re.I)
+    # 오즈웨어 슬리퍼 'S(35/36 AUS5/6)' -> 스토어팜 표기 'S(EU35/36)'
+    m = re.fullmatch(r"(XS|S|M|L|XL|XXL)\s*\(\s*(\d{2})\s*/\s*(\d{2})\s*AUS?[\d/ ]*\)", s, flags=re.I)
+    if m:
+        return f"{m.group(1).upper()}(EU{m.group(2)}/{m.group(3)})"
     # 오즈웨어 카페24 표기 '35(5L)', '44(11M/13L)', '39(6M)' -> 스토어팜 표기 '5L(EU35)' 로 바꿔서 같은 규칙으로 맞춤
     m = re.fullmatch(r"(\d{2})\s*\(\s*([0-9]{1,2}[LM](?:/[0-9]{1,2}[LM])?)\s*\)", s, flags=re.I)
     if m:
@@ -166,6 +170,47 @@ def opt_str(row):
             other.append(norm_size(val))
     parts = [p for p in (color, size) if p] or other
     return ",".join(parts)
+
+
+NO_MATCH = "사이즈 표기가 하나도 안 맞음 (재고 유지, 확인 필요)"
+ALT_NOTE = "카페24 사이즈를 공급처 표기로 바꿔서 맞춤 (확인 권장)"
+
+
+def alt_size(brand, size):
+    """카페24 상품 사이즈 표기가 공급처와 다른 상품용 대체 표기 (첫 매칭이 하나도 안 될 때만 씀)"""
+    s = str(size or "").strip().upper().replace(" ", "")
+    if brand == S.BRAND_EU:
+        m = re.fullmatch(r"EU(\d{2})", s)  # 에버어그 L사이즈: L4 = EU35 (everugg_label 과 같은 기준)
+        if m:
+            return f"L{int(m.group(1)) - 31}"
+        if s in ("M", "S"):  # 장갑 M/L -> 공급처 S-M / L-XL
+            return "S-M"
+        if s in ("L", "XL"):
+            return "L-XL"
+    return size
+
+
+def plan_with_retry(name, opts, sup, R, code0):
+    n0 = len(R[NO_MATCH])
+    brand, code, new = E.plan_opts(name, opts, sup, R, code=code0)
+    if new is not None or len(R[NO_MATCH]) == n0 or not opts:
+        return brand, code, new
+    alt = []
+    for o in opts:
+        c, sz = E.split_option(o)
+        a = alt_size(brand, sz)
+        alt.append(",".join(x for x in (c, a) if x))
+    if alt == opts:
+        return brand, code, new
+    R2 = collections.defaultdict(list)
+    b2, c2, new2 = E.plan_opts(name, alt, sup, R2, code=code0)
+    if new2 is None or R2[NO_MATCH]:
+        return brand, code, new
+    del R[NO_MATCH][n0:]
+    for k, v in R2.items():
+        R[k] += v
+    R[ALT_NOTE].append(f"[{brand}] {code}  {name}  ({opts[0]} -> {alt[0]} 식으로 맞춤)")
+    return b2, c2, new2
 
 
 def needs_change(row, q):
@@ -214,7 +259,7 @@ def main():
             R["재고 조회 실패 (건너뜀)"].append(f"{no}  {name}  {err}")
             continue
         opts = [] if (p.get("has_option") == "F" or (len(rows) == 1 and not rows[0]["options"])) else [opt_str(r) for r in rows]
-        brand, code, new = E.plan_opts(name, opts, sup, R, code=code0)
+        brand, code, new = plan_with_retry(name, opts, sup, R, code0)
         if new is None:
             continue
         if len(new) != len(rows):
@@ -289,7 +334,7 @@ def main():
     order = ["❌ 변경 실패", "❌ 변경 후 확인 실패", "⚠️ 재고가 예상과 다름", "⚠️ 공급처 이상 의심으로 건너뛴 브랜드",
              "시험 상품 결과 (카페24에서 확인)", "✅ 변경 완료", "재고 변경 예정", "재고 변경 대상",
              "공급처에 없는 상품 (전체 품절)", "공급처에 없는 색상 (품절)", "공급처에 없는 사이즈 (품절)",
-             "옵션 없는 상품인데 공급처 색상이 여러 개 (합계로 반영, 확인 권장)", "추정 매칭 색상 (확인 권장)",
+             "옵션 없는 상품인데 공급처 색상이 여러 개 (합계로 반영, 확인 권장)", "추정 매칭 색상 (확인 권장)", ALT_NOTE,
              "에버어그 재고 API엔 없지만 가격표에 있는 상품 (재고 유지)", "오즈 공급처에 없는 상품 (재고 유지)",
              "상품명에서 상품코드를 못 찾음 (건너뜀)", "옵션 개수가 맞지 않음 (건너뜀)", "재고 조회 실패 (건너뜀)",
              "다른 브랜드·공급처 없음 (건너뜀)"]
