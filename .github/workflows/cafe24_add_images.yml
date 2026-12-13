@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # 대기 중 다른 실행이 갱신한 최신 토큰 파일을 쓰기 위해
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

@@ -53,6 +53,8 @@ jobs:
 
       - uses: actions/checkout@v4
         if: steps.gate.outputs.run == 'yes'
+        with:
+          ref: main   # 대기 중 다른 실행이 갱신한 최신 토큰 파일을 쓰기 위해
 
       - uses: actions/setup-python@v5
         if: steps.gate.outputs.run == 'yes'
