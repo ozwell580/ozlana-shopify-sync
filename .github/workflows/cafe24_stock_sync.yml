@@ -1,0 +1,113 @@
+name: 오세아니아셀렉트(카페24) 어그 재고 자동 연동
+
+on:
+  # 시드니 시간 오전 7:30, 저녁 7:30 (시드니셀러 7:00, 11번가 7:15 다음)
+  # GitHub는 UTC 기준이라 서머타임/표준시 두 경우를 모두 걸고 아래에서 하나만 실행
+  schedule:
+    - cron: "30 20 * * *"   # 서머타임(AEDT, UTC+11) 오전 7:30
+    - cron: "30 21 * * *"   # 표준시(AEST, UTC+10) 오전 7:30
+    - cron: "30 8 * * *"    # 서머타임 저녁 7:30
+    - cron: "30 9 * * *"    # 표준시 저녁 7:30
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run = 미리보기만 / test-one = 1개만 실제 변경 / apply = 전부 실제 변경"
+        required: true
+        default: "dry-run"
+        type: choice
+        options:
+          - "dry-run"
+          - "test-one"
+          - "apply"
+      only_codes:
+        description: "특정 상품코드만 (쉼표 구분, 비우면 전체)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write   # 갱신된 카페24 토큰(암호화 파일)을 커밋하기 위해 필요
+
+concurrency:
+  group: cafe24-token
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check Sydney time (scheduled runs only)
+        id: gate
+        run: |
+          OFFSET=$(TZ=Australia/Sydney date +%z)
+          SCHED="${{ github.event.schedule }}"
+          RUN=yes
+          if [ -n "$SCHED" ]; then
+            case "$SCHED" in
+              "30 20 * * *"|"30 8 * * *") [ "$OFFSET" = "+1100" ] || RUN=no ;;
+              "30 21 * * *"|"30 9 * * *") [ "$OFFSET" = "+1000" ] || RUN=no ;;
+            esac
+          fi
+          # 예약 실행은 저장소 변수 CAFE24_STOCK_SYNC=on 일 때만 (시험 끝나면 켬)
+          if [ -n "$SCHED" ] && [ "${{ vars.CAFE24_STOCK_SYNC }}" != "on" ]; then RUN=no; fi
+          echo "시드니 시각: $(TZ=Australia/Sydney date '+%Y-%m-%d %H:%M %Z')  실행: $RUN"
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'yes'
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'yes'
+        with:
+          python-version: "3.11"
+
+      - name: Install packages
+        if: steps.gate.outputs.run == 'yes'
+        run: pip install requests openpyxl bcrypt cryptography
+
+      - name: Run Cafe24 stock sync
+        if: steps.gate.outputs.run == 'yes'
+        env:
+          MODE: ${{ github.event_name == 'schedule' && 'apply' || github.event.inputs.mode || 'dry-run' }}
+          ONLY_CODES: ${{ github.event.inputs.only_codes }}
+          CAFE24_MALL_ID: ${{ secrets.CAFE24_MALL_ID }}
+          CAFE24_CLIENT_ID: ${{ secrets.CAFE24_CLIENT_ID }}
+          CAFE24_CLIENT_SECRET: ${{ secrets.CAFE24_CLIENT_SECRET }}
+          NAVER_PROXY: ${{ secrets.NAVER_PROXY }}
+          EVERUGG_USER_ID: ${{ secrets.EVERUGG_USER_ID }}
+          EVERUGG_PASSWORD: ${{ secrets.EVERUGG_PASSWORD }}
+          EVERUGG_BASE_URL: ${{ secrets.EVERUGG_BASE_URL }}
+          OZLANA_TOKEN: ${{ secrets.OZLANA_TOKEN }}
+          OZLANA_BASE_URL: ${{ secrets.OZLANA_BASE_URL }}
+          OZWEAR_API_KEY: ${{ secrets.OZWEAR_API_KEY }}
+          OZWEAR_API_SECRET: ${{ secrets.OZWEAR_API_SECRET }}
+          SHOPIFY_STORE: ${{ secrets.SHOPIFY_STORE }}
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+        run: python cafe24_stock_sync.py
+
+      # 카페24 Refresh Token 은 쓸 때마다 새로 발급되므로, 실패해도 새 토큰은 꼭 저장
+      - name: Save refreshed token
+        if: always() && steps.gate.outputs.run == 'yes'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cafe24_token.enc
+          git commit -m "카페24 토큰 갱신 (암호화)" || exit 0
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
+
+      - name: Upload report
+        if: always() && steps.gate.outputs.run == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cafe24_stock_report
+          path: cafe24_stock_report.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # ---------------- 재고 연동 점검 에이전트
+      - name: 재고 연동 점검
+        if: always() && steps.gate.outputs.run == 'yes'
+        env:
+          REPORTS: "오세아니아셀렉트(카페24)=!cafe24_stock_report.txt"
+        run: python check_sync_report.py

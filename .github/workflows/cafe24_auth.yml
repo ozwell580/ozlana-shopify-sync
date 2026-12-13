@@ -1,0 +1,48 @@
+name: 카페24 토큰 최초 발급
+
+# 카페24 인증 코드는 1분만 유효함 -> 코드를 받자마자 실행해야 함
+# 성공하면 암호화된 cafe24_token.enc 를 저장소에 커밋 (토큰 값은 로그에 남기지 않음)
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: "카페24 인증 코드 (리다이렉트 주소의 code= 뒤 값)"
+        required: true
+      redirect_uri:
+        description: "카페24 앱에 등록한 Redirect URI"
+        required: false
+        default: "https://ozwell2026.cafe24.com/"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cafe24-token
+  cancel-in-progress: false
+
+jobs:
+  auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install packages
+        run: pip install requests cryptography
+      - name: Exchange code
+        env:
+          CAFE24_CODE: ${{ github.event.inputs.code }}
+          CAFE24_REDIRECT_URI: ${{ github.event.inputs.redirect_uri }}
+          CAFE24_MALL_ID: ${{ secrets.CAFE24_MALL_ID }}
+          CAFE24_CLIENT_ID: ${{ secrets.CAFE24_CLIENT_ID }}
+          CAFE24_CLIENT_SECRET: ${{ secrets.CAFE24_CLIENT_SECRET }}
+        run: python cafe24_auth.py
+      - name: Save encrypted token
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cafe24_token.enc
+          git commit -m "카페24 토큰 발급 (암호화)" || exit 0
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
