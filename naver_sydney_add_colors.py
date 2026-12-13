@@ -35,11 +35,22 @@ def ko_name(en):
     return KO.get(str(en).strip().upper()) or str(en).strip()
 
 
+def to_supplier(code, ko, skus):
+    """한글 색상 -> 공급처 색상 (재고 연동과 같은 규칙)"""
+    en = N.added_color(code, ko) or N.match_color(skus, ko, code)
+    if en:
+        for x in skus:
+            if N._norm(x["color"]) == N._norm(en):
+                return x["color"]
+    en, _ = S.find_color(skus, ko, allow_guess=False, allow_single=False, code=code)
+    return en
+
+
 def plan(d, sup):
+    """간편 입력 옵션이 있으면 그 색상 이름·순서를 그대로 쓰고(사진·상세와 맞춰 둔 이름), 없으면 공급처 색상 전부"""
     o = N.origin(d)
     code = N.seller_code(d).strip().upper()
-    brand = None
-    skus = None
+    brand, skus = None, None
     for b in sup:
         skus = sup[b].get(S.OZ_CODE_ALIAS.get(code, code))
         if skus:
@@ -48,16 +59,30 @@ def plan(d, sup):
     if not skus:
         return None, "공급처에서 상품을 못 찾음"
     colors = {}
-    for s in skus:
-        colors[s["color"]] = colors.get(s["color"], 0) + int(s["stock"] or 0)
-    if len(colors) < 2:
-        return None, f"공급처 색상이 1개뿐 ({', '.join(colors)})"
-    combos = [{"optionName1": ko_name(c), "stockQuantity": S.final_qty(q), "price": 0, "usable": True}
-              for c, q in sorted(colors.items(), key=lambda x: ko_name(x[0]))]
+    for x in skus:
+        colors[x["color"]] = colors.get(x["color"], 0) + int(x["stock"] or 0)
+    simple = N.opt_info(d).get("optionSimple") or []
+    group = "색상"
+    rows = []  # (한글 이름, 공급처 색상)
+    if simple:
+        group = simple[0].get("groupName") or group
+        for x in simple:
+            if x.get("usable") is False:
+                continue
+            rows.append((x.get("name"), to_supplier(code, x.get("name"), skus)))
+    else:
+        if len(colors) < 2:
+            return None, f"공급처 색상이 1개뿐 ({', '.join(colors)})"
+        rows = [(ko_name(c), c) for c in sorted(colors, key=ko_name)]
+    missing = [ko for ko, en in rows if en is None]
+    combos = [{"optionName1": ko, "stockQuantity": S.final_qty(colors.get(en, 0)) if en else 0,
+               "price": 0, "usable": True} for ko, en in rows]
     names = [c["optionName1"] for c in combos]
-    if len(set(names)) != len(names):
-        return None, f"한글 색상 이름이 겹침 {names}"
-    return {"brand": brand, "code": code, "colors": colors, "combos": combos}, None
+    if not combos or len(set(names)) != len(names):
+        return None, f"옵션 이름이 비었거나 겹침 {names}"
+    unused = [c for c in colors if c not in {en for _, en in rows}]
+    return {"brand": brand, "code": code, "rows": rows, "combos": combos, "group": group,
+            "missing": missing, "unused": unused}, None
 
 
 def build(d, p):
@@ -67,7 +92,7 @@ def build(d, p):
     oi = da.get("optionInfo") or {}
     new_oi = {
         "optionCombinationSortType": "CREATE",
-        "optionCombinationGroupNames": {"optionGroupName1": "색상"},
+        "optionCombinationGroupNames": {"optionGroupName1": p["group"]},
         "optionCombinations": p["combos"],
         "useStockManagement": True,
     }
@@ -126,8 +151,12 @@ def main():
             else "옵션 없음"
         lines.append(f"- [{p['brand']}] {code} (원상품 {no})  {N.origin(d).get('name')}")
         lines.append(f"    지금: {now} / 상품재고 {N.origin(d).get('stockQuantity')}")
-        lines.append("    추가할 색상: " + ", ".join(f"{c['optionName1']}({en}) {c['stockQuantity']}"
-                                             for c, en in zip(p["combos"], sorted(p["colors"], key=ko_name))))
+        lines.append(f"    만들 옵션({p['group']}): " + ", ".join(f"{c['optionName1']}({en or '공급처에 없음'}) {c['stockQuantity']}"
+                                             for c, (ko, en) in zip(p["combos"], p["rows"])))
+        if p["missing"]:
+            lines.append(f"    ⚠️ 공급처 색상을 못 찾음 -> 재고 0: {', '.join(p['missing'])}")
+        if p["unused"]:
+            lines.append(f"    참고: 공급처엔 있지만 스토어 옵션엔 없는 색상(추가 안 함): {', '.join(p['unused'])}")
         todo.append((no, d, p))
 
     if MODE in ("test-one", "apply"):

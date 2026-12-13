@@ -111,9 +111,21 @@ ADDED_COLOR_KO = {
 }
 ADDED_COLOR_CODES = ["AS7043", "POB658PP", "POB114PP", "PCS008", "PCS006", "OZC010", "OZC009", "OZC008",
                      "OZC007", "OZC006", "OZC003", "OZC002", "OZC001", "ASA081", "ASA043"]
-for _c in ADDED_COLOR_CODES:
-    for _en, _ko in ADDED_COLOR_KO.items():
-        CODE_COLOR_FIX.setdefault((_c, _ko), _en)
+
+
+def _knorm(s):
+    return re.sub(r"[\s/_\-()]+|멜란지", "", str(s or ""))
+
+
+def added_color(code, ko):
+    """색상 옵션을 추가한 상품: 한글 색상(띄어쓰기·'/'·'멜란지' 무시) -> 공급처 영문 색상"""
+    if str(code or "").upper() not in ADDED_COLOR_CODES or not ko:
+        return None
+    k = _knorm(ko)
+    for en, kv in ADDED_COLOR_KO.items():
+        if _knorm(kv) == k:
+            return en
+    return None
 
 # 스마트스토어 브랜드 표기가 달라도 이 브랜드로 연동
 BRAND_OVERRIDE = {
@@ -135,7 +147,7 @@ def _norm(s):
 
 def match_color(skus, ko, code):
     """추가 규칙으로 공급처 색상 찾기. 못 찾으면 None (기존 변환표로 넘어감)"""
-    want = CODE_COLOR_FIX.get((code, ko)) or COLOR_EXTRA.get(str(ko).replace(" ", ""))
+    want = CODE_COLOR_FIX.get((code, ko)) or added_color(code, ko) or COLOR_EXTRA.get(str(ko).replace(" ", ""))
     if not want:
         return None
     for s in skus:
