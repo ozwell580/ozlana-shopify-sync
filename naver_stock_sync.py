@@ -97,6 +97,24 @@ CODE_COLOR_FIX = {
     ("AS8003", "프라신그린"): "Prasine Check",
 }
 
+# 단품이던 상품에 색상 옵션을 추가한 상품 (naver_sydney_add_colors.py, 2026-12-13)
+# 옵션의 한글 색상 이름 -> 공급처 영문 색상
+ADDED_COLOR_KO = {
+    "BEIGE": "베이지", "BLACK": "블랙", "BLUE SURF": "블루서프", "CHESTNUT": "체스트넛",
+    "CHOCOLATE": "초콜릿", "FADED PURPLE": "페이디드퍼플", "SHELL PINK": "쉘핑크", "TAUPE": "토프",
+    "WHEAT": "위트", "BRONZE": "브론즈", "GREY": "그레이", "OLIVE": "올리브", "PINK": "핑크",
+    "NATURAL": "내추럴", "NATURAL/RED": "내추럴레드", "CAMEL": "카멜", "IVORY": "아이보리",
+    "ALMOND": "아몬드", "CHARCOAL": "차콜", "CREAMY GREY": "크리미그레이", "LATTE": "라떼",
+    "OAT MILK": "오트밀크", "CHARCOAL GREY (MELANGE)": "차콜그레이 멜란지",
+    "NATURAL BEIGE (MELANGE)": "내추럴베이지 멜란지", "NATURAL BROWN (MELANGE)": "내추럴브라운 멜란지",
+    "SAND": "샌드",
+}
+ADDED_COLOR_CODES = ["AS7043", "POB658PP", "POB114PP", "PCS008", "PCS006", "OZC010", "OZC009", "OZC008",
+                     "OZC007", "OZC006", "OZC003", "OZC002", "OZC001", "ASA081", "ASA043"]
+for _c in ADDED_COLOR_CODES:
+    for _en, _ko in ADDED_COLOR_KO.items():
+        CODE_COLOR_FIX.setdefault((_c, _ko), _en)
+
 # 스마트스토어 브랜드 표기가 달라도 이 브랜드로 연동
 BRAND_OVERRIDE = {
     "OZ3035": S.BRAND_OL,  # 스토어 브랜드가 '어그'로 되어 있음 -> 오즈라나

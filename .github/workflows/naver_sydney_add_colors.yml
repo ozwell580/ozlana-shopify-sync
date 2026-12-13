@@ -1,0 +1,59 @@
+name: 시드니셀러 단품에 색상 옵션 추가
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run = 계획만 / test-one = 1개만 실제 변경 / apply = 전부 실제 변경"
+        required: true
+        default: "dry-run"
+        type: choice
+        options:
+          - "dry-run"
+          - "test-one"
+          - "apply"
+      codes:
+        description: "상품코드 (쉼표 구분, 비우면 정해 둔 15개 전부)"
+        required: false
+        default: ""
+
+concurrency:
+  group: naver-stock-sync
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install packages
+        run: pip install requests openpyxl bcrypt
+      - name: Run
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+          CODES: ${{ github.event.inputs.codes }}
+          SYDNEY_CLIENT_ID: ${{ secrets.SYDNEY_CLIENT_ID }}
+          SYDNEY_CLIENT_SECRET: ${{ secrets.SYDNEY_CLIENT_SECRET }}
+          NAVER_PROXY: ${{ secrets.NAVER_PROXY }}
+          EVERUGG_USER_ID: ${{ secrets.EVERUGG_USER_ID }}
+          EVERUGG_PASSWORD: ${{ secrets.EVERUGG_PASSWORD }}
+          EVERUGG_BASE_URL: ${{ secrets.EVERUGG_BASE_URL }}
+          OZLANA_TOKEN: ${{ secrets.OZLANA_TOKEN }}
+          OZLANA_BASE_URL: ${{ secrets.OZLANA_BASE_URL }}
+          OZWEAR_API_KEY: ${{ secrets.OZWEAR_API_KEY }}
+          OZWEAR_API_SECRET: ${{ secrets.OZWEAR_API_SECRET }}
+          SHOPIFY_STORE: ${{ secrets.SHOPIFY_STORE }}
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+        run: python naver_sydney_add_colors.py
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sydney_add_colors_report
+          path: sydney_add_colors_report.txt
+          retention-days: 14
