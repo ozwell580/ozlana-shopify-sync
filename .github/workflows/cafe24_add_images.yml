@@ -9,6 +9,10 @@ on:
         default: "dry-run"
         type: choice
         options: ["dry-run", "test-one", "apply"]
+      price_updates:
+        description: "판매가 변경 (예: 1262=47100). 비우면 안 함"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -34,6 +38,14 @@ jobs:
           CAFE24_CLIENT_ID: ${{ secrets.CAFE24_CLIENT_ID }}
           CAFE24_CLIENT_SECRET: ${{ secrets.CAFE24_CLIENT_SECRET }}
         run: python cafe24_add_images.py
+      - name: Set prices
+        if: always() && github.event.inputs.price_updates != ''
+        env:
+          PRICE_UPDATES: ${{ github.event.inputs.price_updates }}
+          CAFE24_MALL_ID: ${{ secrets.CAFE24_MALL_ID }}
+          CAFE24_CLIENT_ID: ${{ secrets.CAFE24_CLIENT_ID }}
+          CAFE24_CLIENT_SECRET: ${{ secrets.CAFE24_CLIENT_SECRET }}
+        run: python cafe24_set_price.py
       - name: Save refreshed token
         if: always()
         run: |
