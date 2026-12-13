@@ -141,7 +141,14 @@ def norm_size(v):
     # 오즈웨어 카페24 표기 '35(5L)', '44(11M/13L)', '39(6M)' -> 스토어팜 표기 '5L(EU35)' 로 바꿔서 같은 규칙으로 맞춤
     m = re.fullmatch(r"(\d{2})\s*\(\s*([0-9]{1,2}[LM](?:/[0-9]{1,2}[LM])?)\s*\)", s, flags=re.I)
     if m:
-        return f"{m.group(2).upper()}(EU{m.group(1)})"
+        inner = m.group(2).upper()
+        lm = re.search(r"(\d{1,2})L$", inner)  # '11M/13L' -> 공급처 기준 EU = L + OZ_EU_OFFSET
+        eu = int(lm.group(1)) + S.OZ_EU_OFFSET if lm else m.group(1)
+        return f"{inner}(EU{eu})"
+    # 오즈웨어 '37(5/7)' -> 공급처 '5/7'
+    m = re.fullmatch(r"\d{2}\s*\(\s*(\d{1,2}/\d{1,2})\s*\)", s)
+    if m:
+        return m.group(1)
     return s
 
 

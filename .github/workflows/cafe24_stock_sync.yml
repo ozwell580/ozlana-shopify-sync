@@ -48,8 +48,6 @@ jobs:
               "30 21 * * *"|"30 9 * * *") [ "$OFFSET" = "+1000" ] || RUN=no ;;
             esac
           fi
-          # 예약 실행은 저장소 변수 CAFE24_STOCK_SYNC=on 일 때만 (시험 끝나면 켬)
-          if [ -n "$SCHED" ] && [ "${{ vars.CAFE24_STOCK_SYNC }}" != "on" ]; then RUN=no; fi
           echo "시드니 시각: $(TZ=Australia/Sydney date '+%Y-%m-%d %H:%M %Z')  실행: $RUN"
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
 
