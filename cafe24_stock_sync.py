@@ -137,7 +137,12 @@ class Cafe24:
 
 def norm_size(v):
     """카페24 사이즈 표기 'EU35(230mm)' -> 'EU35' (mm 괄호만 떼고 나머지는 그대로)"""
-    return re.sub(r"\s*\(\s*\d{3}\s*mm\s*\)\s*$", "", str(v or "").strip(), flags=re.I)
+    s = re.sub(r"\s*\(\s*\d{3}\s*mm\s*\)\s*$", "", str(v or "").strip(), flags=re.I)
+    # 오즈웨어 카페24 표기 '35(5L)', '44(11M/13L)', '39(6M)' -> 스토어팜 표기 '5L(EU35)' 로 바꿔서 같은 규칙으로 맞춤
+    m = re.fullmatch(r"(\d{2})\s*\(\s*([0-9]{1,2}[LM](?:/[0-9]{1,2}[LM])?)\s*\)", s, flags=re.I)
+    if m:
+        return f"{m.group(2).upper()}(EU{m.group(1)})"
+    return s
 
 
 def opt_str(row):
