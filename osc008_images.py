@@ -67,7 +67,20 @@ def eleven_all():
         t = (p["sellerPrdCd"] + " " + p["prdNm"]).upper()
         if CODE in t or ("후드" in t and "베스트" in t): print("11ST", p)
 
+def verify():
+    import html
+    import naver_stock_sync as N, naver_sydney_register as SR
+    nv = N.Naver(); nv.token()
+    d, err = nv.get("13780237913")
+    c = N.origin(d).get("detailContent")
+    print("VERIFY raw", c)
+    print("VERIFY srcs", json.dumps(srcs(html.unescape(c))))
+    exp = SR.detail_html({"detail_images": [f"OZWEAR/OSC008/OSC008_detail_{i}.jpg" for i in range(1, 7)]}, "gift_banner")
+    print("VERIFY same-as-original-template", html.unescape(c) == exp)
+    u = N.origin(d)["images"]["representativeImage"]["url"]
+    r = requests.get(u, timeout=60); print("VERIFY main", r.status_code, len(r.content))
+
 if __name__ == "__main__":
-    for f in ([sydney_apply, eleven_all] if MODE == "apply" else [purge, sydney, eleven]):
+    for f in ([sydney_apply, eleven_all] if MODE == "apply" else [verify] if MODE == "verify" else [purge, sydney, eleven]):
         try: f()
         except BaseException as e: print("FAIL", f.__name__, type(e).__name__, str(e)[:500])
