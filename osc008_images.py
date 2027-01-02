@@ -38,7 +38,36 @@ def eleven():
             print(" detail", json.dumps(srcs(root.findtext(".//htmlDetail")), ensure_ascii=False, indent=1))
             print(" tags", [e.tag for e in root.iter()])
 
+
+def sydney_apply():
+    import naver_stock_sync as N
+    import naver_sydney_register as SR
+    no = "13780237913"
+    nv = N.Naver(); nv.token()
+    urls, err = SR.upload_images(nv, ["OZWEAR/OSC008/OSC008_main_1.jpg"])
+    if err or not urls: print("upload fail", err); return
+    d, err = nv.get(no)
+    if d is None or N.seller_code(d) != CODE: print("get fail / 코드 불일치", err); return
+    before, st, dt = N.snapshot(d), N.stocks_of(d), N.origin(d).get("detailContent")
+    old = N.origin(d)["images"]["representativeImage"]["url"]
+    N.origin(d)["images"]["representativeImage"] = {"url": urls[0]}
+    r = nv.put_product(no, d)
+    print("PUT", getattr(r, "status_code", None), getattr(r, "text", "")[:400])
+    a, err = nv.get(no)
+    if a is None: print("recheck fail", err); return
+    print("old", old); print("new", json.dumps(N.origin(a).get("images"), ensure_ascii=False), N.origin(a).get("statusType"))
+    print("unchanged snapshot", N.snapshot(a) == before, "stock", N.stocks_of(a) == st, "detail", N.origin(a).get("detailContent") == dt)
+
+def eleven_all():
+    import eleven_api_stock_sync as A
+    A.STATUSES = {"103": "판매중", "104": "품절", "105": "판매중지", "106": "판매종료", "108": "판매금지"}
+    ps = A.Eleven().list_products()
+    print("11st total", len(ps), {k: sum(p["selStatCd"] == k for p in ps.values()) for k in A.STATUSES})
+    for p in ps.values():
+        t = (p["sellerPrdCd"] + " " + p["prdNm"]).upper()
+        if CODE in t or ("후드" in t and "베스트" in t): print("11ST", p)
+
 if __name__ == "__main__":
-    for f in [purge, sydney, eleven]:
+    for f in ([sydney_apply, eleven_all] if MODE == "apply" else [purge, sydney, eleven]):
         try: f()
         except BaseException as e: print("FAIL", f.__name__, type(e).__name__, str(e)[:500])
