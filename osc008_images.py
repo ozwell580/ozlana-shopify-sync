@@ -80,7 +80,25 @@ def verify():
     u = N.origin(d)["images"]["representativeImage"]["url"]
     r = requests.get(u, timeout=60); print("VERIFY main", r.status_code, len(r.content))
 
+def pin():
+    """상세 이미지 주소를 @main -> 고정 커밋 주소로 (OSC008 이미지만)"""
+    import html
+    import naver_stock_sync as N
+    no, sha = "13780237913", "acf5383c85d7e9a4c074c5cc4c093aa695db05f9"
+    nv = N.Naver(); nv.token()
+    d, err = nv.get(no)
+    if d is None or N.seller_code(d) != CODE: print("PIN get fail", err); return
+    before, st, img = N.snapshot(d), N.stocks_of(d), N.origin(d)["images"]
+    c = html.unescape(N.origin(d)["detailContent"])
+    new = c.replace("market-images@main/OZWEAR/OSC008/", f"market-images@{sha}/OZWEAR/OSC008/")
+    print("PIN replaced", c.count("@main/OZWEAR/OSC008/"))
+    N.origin(d)["detailContent"] = new
+    r = nv.put_product(no, d); print("PIN PUT", getattr(r, "status_code", None), "" if r is not None and r.status_code == 200 else getattr(r, "text", "")[:400])
+    a, err = nv.get(no)
+    print("PIN ok", html.unescape(N.origin(a)["detailContent"]) == new, "snapshot", N.snapshot(a) == before, "stock", N.stocks_of(a) == st, "main", N.origin(a)["images"] == img)
+    for u in srcs(html.unescape(N.origin(a)["detailContent"])): print("PIN img", requests.get(u, timeout=60).status_code, u)
+
 if __name__ == "__main__":
-    for f in ([sydney_apply, eleven_all] if MODE == "apply" else [verify] if MODE == "verify" else [purge, sydney, eleven]):
+    for f in ([sydney_apply, eleven_all] if MODE == "apply" else [pin] if MODE == "pin" else [verify] if MODE == "verify" else [purge, sydney, eleven]):
         try: f()
         except BaseException as e: print("FAIL", f.__name__, type(e).__name__, str(e)[:500])
